@@ -1,0 +1,678 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#02040d">
+<title>100.000 partículas</title>
+<style>
+  :root{
+    color-scheme:dark;
+    --glass:rgba(6,12,30,.62);
+    --line:rgba(150,190,245,.30);
+    --text:#eef5ff;
+    --muted:#9db8dd;
+    --accent:#2563eb;
+    --sat:env(safe-area-inset-top,0px);
+    --sab:env(safe-area-inset-bottom,0px);
+    --sal:env(safe-area-inset-left,0px);
+    --sar:env(safe-area-inset-right,0px);
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%}
+  body{
+    background:#02040d;color:var(--text);overflow:hidden;overscroll-behavior:none;
+    font-family:Inter,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;
+    -webkit-user-select:none;user-select:none;
+  }
+  #scene{
+    position:fixed;inset:0;width:100%;height:100%;display:block;
+    touch-action:none;cursor:grab;
+  }
+  #scene:active{cursor:grabbing}
+
+  /* ---------- barra superior: chip + ações, uma linha só ---------- */
+  .topbar{
+    position:fixed;z-index:3;
+    top:calc(10px + var(--sat));
+    left:calc(12px + var(--sal));
+    right:calc(12px + var(--sar));
+    display:flex;align-items:center;justify-content:space-between;gap:8px;
+    pointer-events:none;
+  }
+  .chip,.actions button,.tabs{
+    background:var(--glass);border:1px solid var(--line);
+    -webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);
+  }
+  .chip{
+    pointer-events:auto;flex:none;display:flex;align-items:center;gap:7px;
+    height:38px;padding:0 12px;border-radius:999px;
+    font-size:12.5px;font-weight:600;letter-spacing:.01em;white-space:nowrap;
+    font-variant-numeric:tabular-nums;
+  }
+  .chip i{
+    width:8px;height:8px;border-radius:50%;flex:none;
+    background:radial-gradient(circle at 35% 35%,#fff,#38bdf8 55%,#7c3aed);
+    box-shadow:0 0 10px rgba(56,189,248,.9);
+  }
+  .actions{display:flex;gap:6px;flex:none;pointer-events:auto}
+  button{
+    font:inherit;color:var(--text);cursor:pointer;white-space:nowrap;
+    border-radius:999px;
+  }
+  .actions button{
+    height:38px;padding:0 12px;font-size:12.5px;font-weight:600;
+  }
+  .actions button:hover{background:rgba(37,99,235,.55)}
+  .actions button.active{background:var(--accent);border-color:var(--accent)}
+
+  /* ---------- dica transitória (some no primeiro arrastar) ---------- */
+  #hint{
+    position:fixed;z-index:2;left:50%;transform:translateX(-50%);
+    bottom:calc(68px + var(--sab));
+    font-size:11.5px;color:var(--muted);letter-spacing:.02em;white-space:nowrap;
+    pointer-events:none;transition:opacity .6s;text-shadow:0 1px 8px #000;
+  }
+  #hint.hide{opacity:0}
+
+  /* ---------- abas de formas, rodapé com safe-area ---------- */
+  .tabs{
+    position:fixed;z-index:3;left:50%;transform:translateX(-50%);
+    bottom:calc(12px + var(--sab));
+    display:flex;gap:4px;padding:5px;border-radius:999px;
+    max-width:calc(100vw - 16px - var(--sal) - var(--sar));
+    overflow-x:auto;scrollbar-width:none;-webkit-overflow-scrolling:touch;
+  }
+  .tabs::-webkit-scrollbar{display:none}
+  .tabs button{
+    flex:none;height:38px;padding:0 11px;font-size:12.5px;font-weight:600;
+    background:transparent;border:1px solid transparent;color:var(--muted);
+  }
+  .tabs button:hover{color:var(--text)}
+  .tabs button.active{
+    color:#fff;background:linear-gradient(180deg,#2f6df0,#1d4ed8);
+    border-color:rgba(147,197,253,.45);
+    box-shadow:0 0 16px rgba(37,99,235,.55);
+  }
+
+  /* telas estreitas: tudo encolhe junto, sem sobrepor */
+  @media (max-width:370px){
+    .chip{height:34px;padding:0 9px;font-size:11px;gap:5px}
+    .actions{gap:4px}
+    .actions button{height:34px;padding:0 9px;font-size:11.5px}
+    .tabs button{height:34px;padding:0 9px;font-size:11.5px}
+    #hint{bottom:calc(60px + var(--sab));font-size:11px}
+  }
+  /* desktop: um pouco maior, mesma estrutura */
+  @media (min-width:760px){
+    .topbar{top:calc(16px + var(--sat));left:calc(18px + var(--sal));right:calc(18px + var(--sar))}
+    .chip{height:40px;padding:0 14px;font-size:13px}
+    .actions button{height:40px;padding:0 16px;font-size:13px}
+    .tabs{bottom:calc(16px + var(--sab));padding:6px}
+    .tabs button{height:40px;padding:0 16px;font-size:13px}
+    #hint{bottom:calc(76px + var(--sab));font-size:12px}
+  }
+  /* celular em paisagem: barras mais baixas, cena ganha altura */
+  @media (max-height:500px){
+    .topbar{top:calc(8px + var(--sat))}
+    .chip,.actions button{height:34px}
+    .tabs{bottom:calc(8px + var(--sab));padding:4px}
+    .tabs button{height:34px}
+    #hint{display:none}
+  }
+</style>
+</head>
+<body>
+<canvas id="scene" aria-label="100 mil partículas em formas interativas. Arraste para girar."></canvas>
+
+<div class="topbar">
+  <div class="chip"><i></i><span id="chipText">100.000 partículas</span></div>
+  <div class="actions">
+    <button id="grow" type="button">Grow</button>
+    <button id="split" type="button" aria-pressed="false">Split</button>
+    <button id="colors" type="button">Colors</button>
+  </div>
+</div>
+
+<div id="hint">Arraste para girar</div>
+<nav class="tabs" id="tabs" aria-label="Formas"></nav>
+
+<script>
+"use strict";
+(() => {
+/* 100.000 partículas em WebGL, arquivo único.
+   Cérebro (giros/sulcos, cerebelo, tronco), galáxia, DNA, esfera neural
+   e buraco negro. Buffers estáticos por forma; morph só troca o binding
+   dos atributos — nenhum upload nem alocação por frame. */
+const N = 100000;
+const canvas = document.getElementById('scene');
+const hint = document.getElementById('hint');
+const gl = canvas.getContext('webgl', {
+  antialias: false, alpha: false, depth: false, stencil: false,
+  preserveDrawingBuffer: false, powerPreference: 'high-performance'
+});
+if (!gl) {
+  document.getElementById('chipText').textContent = 'WebGL não disponível';
+  hint.textContent = 'Este aparelho não suporta WebGL';
+  return;
+}
+canvas.addEventListener('webglcontextlost', e => {
+  e.preventDefault();
+  document.getElementById('chipText').textContent = 'Contexto gráfico perdido';
+});
+
+/* ---------- utilidades (sem alocação nos loops quentes) ---------- */
+let seed = 987654321;
+const rand = (a = 1, b) => {
+  seed = (seed * 16807) % 2147483647;
+  const r = seed / 2147483647;
+  return b === undefined ? r * a : a + r * (b - a);
+};
+const clamp = (x, a, b) => x < a ? a : x > b ? b : x;
+const sstep = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const lerp = (a, b, t) => a + (b - a) * t;
+/* gradiente escrito direto no array de cores (stops: [[r,g,b],...]) */
+function gradInto(col, o, stops, t) {
+  const p = clamp(t, 0, 1) * (stops.length - 1);
+  const i = Math.min(stops.length - 2, Math.floor(p));
+  const f = p - i, c1 = stops[i], c2 = stops[i + 1];
+  col[o]     = c1[0] + (c2[0] - c1[0]) * f;
+  col[o + 1] = c1[1] + (c2[1] - c1[1]) * f;
+  col[o + 2] = c1[2] + (c2[2] - c1[2]) * f;
+}
+function mixInto(col, o, r, g, b, t) {
+  col[o]     += (r - col[o]) * t;
+  col[o + 1] += (g - col[o + 1]) * t;
+  col[o + 2] += (b - col[o + 2]) * t;
+}
+
+/* ---------- forma 1: cérebro ---------- */
+const BRAIN_STOPS = [[.72,.42,1],[.30,.62,1],[.16,.92,.84],[.45,.95,.55],[1,.74,.34]];
+function cortexInto(pos, col, i, shrink, dim) {
+  const u = rand(Math.PI * 2), v = Math.acos(rand(-1, 1));
+  const sv = Math.sin(v);
+  const sx = sv * Math.cos(u), sy = Math.cos(v), sz = sv * Math.sin(u);
+  /* giros e sulcos: três frequências de ruído senoidal; sulco = vale estreito */
+  const f1 = Math.sin(5.8 * sx + 4.4 * sz + 2.6 * Math.sin(3.9 * sy + 1.3));
+  const f2 = Math.sin(10.5 * sy - 6.0 * sz + 3.0 * Math.sin(6.5 * sx));
+  const f3 = Math.sin(15.0 * sz + 5.0 * Math.sin(8.0 * sy + 2.5 * sx));
+  const groove = .105 * Math.exp(-((f1 / .30) ** 2))
+               + .060 * Math.exp(-((f2 / .26) ** 2))
+               + .024 * Math.exp(-((f3 / .24) ** 2));
+  const crest = clamp(1 - groove / .125, 0, 1);
+  const r = 1 - groove + .010 * Math.sin(23 * sx + 19 * sy);
+  let x = sx * r * 1.45;              /* frente (+x) ↔ trás */
+  let y = sy * r * 1.05;
+  let z = sz * r * .82;               /* largura entre hemisférios */
+  z *= 1 - .14 * sstep(.45, 1.45, x);            /* frontal mais estreito */
+  y *= 1 - .10 * sstep(-.85, -1.45, x);          /* occipital afunila */
+  y = y < 0 ? y * .70 : y * (1 - .07 * Math.max(0, x / 1.45) ** 2);
+  y -= .07 * sstep(.45, 1.45, x) * sstep(-.2, .7, y);
+  /* lobo temporal: saliência baixa nas laterais */
+  const temp = Math.exp(-(((x - .35) / .55) ** 2)) * sstep(.05, -.55, y);
+  y -= .15 * temp * (.35 + .65 * Math.abs(sz));
+  z += Math.sign(z || 1) * .06 * temp;
+  z = Math.sign(z || 1) * (.05 + Math.abs(z) * .95);   /* fissura longitudinal */
+  x += .025 * Math.sin(2.2 * y);
+  y += .05;
+  const o3 = i * 3, o4 = i * 4;
+  pos[o3] = x * shrink; pos[o3 + 1] = y * shrink; pos[o3 + 2] = z * shrink;
+  gradInto(col, o4, BRAIN_STOPS, clamp(((x / 1.45) + 1) / 2, 0, 1));
+  mixInto(col, o4, 1, .40, .70, temp * .72);                 /* temporal rosa */
+  mixInto(col, o4, .85, .92, 1, sstep(.55, 1.05, y) * .18);  /* topo claro */
+  const fissure = .38 + .62 * sstep(.02, .30, Math.abs(sz) + .35 * sstep(.2, -.4, sy));
+  col[o4 + 3] = (.16 + .92 * crest * crest) * fissure * rand(.85, 1.1) * dim;
+}
+function brainShape() {
+  const pos = new Float32Array(N * 3), col = new Float32Array(N * 4);
+  for (let i = 0; i < N; i++) {
+    const o3 = i * 3, o4 = i * 4;
+    if (i < 66000) {                       /* córtex */
+      cortexInto(pos, col, i, 1, 1);
+    } else if (i < 75500) {                /* cerebelo: listras finas */
+      const u = rand(Math.PI * 2), v = Math.acos(rand(-1, 1)), sv = Math.sin(v);
+      const sx = sv * Math.cos(u), sy = Math.cos(v), sz = sv * Math.sin(u);
+      const stripes = .5 + .5 * Math.sin(52 * sy + 3 * sx + 2 * sz);
+      const r = 1 - .05 * Math.exp(-(((stripes - .5) / .15) ** 2));
+      pos[o3]     = -1.02 + sx * r * .36;
+      pos[o3 + 1] = -.66 + sy * r * .25;
+      pos[o3 + 2] = sz * r * .34;
+      const m = rand(.85, 1.1);
+      col[o4] = lerp(.60, 1, stripes) * m;
+      col[o4 + 1] = lerp(.34, .46, stripes) * m;
+      col[o4 + 2] = 1 * m;
+      col[o4 + 3] = .14 + .78 * stripes * stripes;
+    } else if (i < 79000) {                /* tronco encefálico */
+      const t = rand(1), a = rand(Math.PI * 2);
+      const rad = .14 * (1 - .42 * t) * Math.sqrt(rand(1));
+      pos[o3]     = -.46 - .32 * t * t + Math.cos(a) * rad;
+      pos[o3 + 1] = -.46 - .66 * t;
+      pos[o3 + 2] = Math.sin(a) * rad;
+      const m = rand(.85, 1.1);
+      col[o4] = .42 * m; col[o4 + 1] = .76 * m; col[o4 + 2] = 1 * m;
+      col[o4 + 3] = .48;
+    } else {                               /* volume interno, bem tênue */
+      cortexInto(pos, col, i, rand(.35, .88), .16);
+    }
+  }
+  return { pos, col };
+}
+
+/* ---------- forma 2: galáxia espiral ---------- */
+const GAL_STOPS = [[1,.90,.66],[1,.68,.42],[.98,.48,.82],[.42,.72,1],[.30,.55,1]];
+function galaxyShape() {
+  const pos = new Float32Array(N * 3), col = new Float32Array(N * 4);
+  for (let i = 0; i < N; i++) {
+    const o3 = i * 3, o4 = i * 4, kind = i % 100;
+    let x, y, z, bright, tCol;
+    if (kind < 16) {                       /* bojo central quente */
+      const r = Math.pow(rand(1), 2.1) * .62, a = rand(Math.PI * 2);
+      x = Math.cos(a) * r; z = Math.sin(a) * r;
+      y = (rand(1) + rand(1) - 1) * .20 * Math.exp(-r * 1.6);
+      bright = .95 * Math.exp(-r * 1.1) + .18; tCol = r / 2.5 * .5;
+    } else if (kind < 92) {                /* dois braços espirais */
+      const arm = (i & 1) * Math.PI;
+      const r = .16 + Math.pow(rand(1), .68) * 2.34;
+      const scatter = (rand(1) + rand(1) - 1) * (.05 + .085 * r);
+      const a = arm + r * 1.52 + scatter / Math.max(r, .25);
+      const rr = r + (rand(1) + rand(1) - 1) * (.03 + .05 * r);
+      x = Math.cos(a) * rr; z = Math.sin(a) * rr;
+      y = (rand(1) + rand(1) - 1) * .075 * Math.exp(-r * .5);
+      const lane = .72 + .5 * Math.sin(a * 2 - r * 3.2);   /* faixas de poeira */
+      bright = (.30 + .72 * Math.exp(-r * .72)) * lane;
+      tCol = r / 2.5;
+    } else {                               /* halo difuso */
+      const u = rand(Math.PI * 2), v = Math.acos(rand(-1, 1)), sv = Math.sin(v);
+      const r = .5 + Math.pow(rand(1), .6) * 2.0;
+      x = sv * Math.cos(u) * r; y = Math.cos(v) * r * .42; z = sv * Math.sin(u) * r;
+      bright = .10; tCol = .85;
+    }
+    pos[o3] = x; pos[o3 + 1] = y; pos[o3 + 2] = z;
+    gradInto(col, o4, GAL_STOPS, tCol);
+    if (i % 89 === 0) { col[o4] = 1; col[o4 + 1] = 1; col[o4 + 2] = 1; bright = 1.15; }
+    col[o4 + 3] = bright * rand(.8, 1.12);
+  }
+  return { pos, col };
+}
+
+/* ---------- forma 3: DNA ---------- */
+function genomeShape() {
+  const pos = new Float32Array(N * 3), col = new Float32Array(N * 4);
+  for (let i = 0; i < N; i++) {
+    const o3 = i * 3, o4 = i * 4;
+    const t = i / N, ang = t * Math.PI * 12, y = -2.2 + t * 4.4, R = .72;
+    const kind = i % 100;
+    if (kind < 16) {                       /* degraus */
+      const s = rand(-1, 1);
+      pos[o3] = Math.cos(ang) * R * s;
+      pos[o3 + 1] = y + rand(-.012, .012);
+      pos[o3 + 2] = Math.sin(ang) * R * s;
+      col[o4] = 1; col[o4 + 1] = lerp(.42, .72, Math.abs(s)); col[o4 + 2] = .78;
+      col[o4 + 3] = .30 * (1 - Math.abs(s) * .35);
+    } else {
+      const side = i & 1 ? 1 : -1;
+      const halo = kind >= 84;             /* brilho ao redor das fitas */
+      const jit = halo ? .17 : .030;
+      const a = ang + (side > 0 ? 0 : Math.PI);
+      pos[o3]     = Math.cos(a) * R + rand(-jit, jit);
+      pos[o3 + 1] = y + rand(-jit, jit) * .6;
+      pos[o3 + 2] = Math.sin(a) * R + rand(-jit, jit);
+      if (side > 0) { col[o4] = .20; col[o4 + 1] = 1;   col[o4 + 2] = .60; }
+      else          { col[o4] = .22; col[o4 + 1] = .82; col[o4 + 2] = 1; }
+      col[o4 + 3] = (halo ? .14 : .82) * rand(.8, 1.12);
+    }
+  }
+  return { pos, col };
+}
+
+/* ---------- forma 4: esfera neural ---------- */
+const ORACLE_STOPS = [[.72,.40,1],[.25,.80,1],[.20,.95,.80],[1,.72,.36]];
+function oracleShape() {
+  const pos = new Float32Array(N * 3), col = new Float32Array(N * 4);
+  const GA = 2.399963;                     /* ângulo áureo: casca uniforme */
+  for (let i = 0; i < N; i++) {
+    const o3 = i * 3, o4 = i * 4, kind = i % 100;
+    let x, y, z, bright;
+    if (kind < 62) {                       /* casca */
+      const yy = 1 - (i / (N - 1)) * 2;
+      const rr = Math.sqrt(Math.max(0, 1 - yy * yy)), a = i * GA;
+      const R = 1.58 + rand(-.025, .025);
+      x = Math.cos(a) * rr * R; y = yy * R; z = Math.sin(a) * rr * R;
+      bright = .78;
+    } else if (kind < 85) {                /* volume interno */
+      const u = rand(Math.PI * 2), v = Math.acos(rand(-1, 1)), sv = Math.sin(v);
+      const R = Math.pow(rand(1), .55) * 1.38;
+      x = sv * Math.cos(u) * R; y = Math.cos(v) * R; z = sv * Math.sin(u) * R;
+      bright = .20;
+    } else {                               /* sinapses: arcos internos */
+      const u = rand(Math.PI * 2), v = Math.acos(rand(-1, 1)), sv = Math.sin(v);
+      const ax = sv * Math.cos(u), ay = Math.cos(v), az = sv * Math.sin(u);
+      const tx = -Math.sin(u), tz = Math.cos(u);       /* tangente horizontal */
+      const s = rand(1), bend = Math.sin(s * Math.PI);
+      let px = ax + tx * s * 1.15, py = ay - bend * .22, pz = az + tz * s * 1.15;
+      const len = Math.sqrt(px * px + py * py + pz * pz) || 1;
+      const R = 1.58 * (1 - .30 * bend);
+      x = px / len * R; y = py / len * R; z = pz / len * R;
+      bright = .38;
+    }
+    pos[o3] = x; pos[o3 + 1] = y; pos[o3 + 2] = z;
+    gradInto(col, o4, ORACLE_STOPS, clamp((y / 1.58 + 1) / 2, 0, 1));
+    if (i % 113 === 0) {                   /* nós brilhantes */
+      mixInto(col, o4, 1, 1, 1, .65); bright = 1.45;
+    }
+    col[o4 + 3] = bright * rand(.8, 1.12);
+  }
+  return { pos, col };
+}
+
+/* ---------- forma 5: buraco negro ---------- */
+const HOLE_STOPS = [[1,.96,.86],[1,.80,.40],[1,.50,.17],[.72,.24,.42],[.40,.16,.55]];
+function singularityShape() {
+  const pos = new Float32Array(N * 3), col = new Float32Array(N * 4);
+  for (let i = 0; i < N; i++) {
+    const o3 = i * 3, o4 = i * 4, kind = i % 100;
+    let x, y, z, bright, tCol;
+    if (kind < 82) {                       /* disco de acreção */
+      const a = rand(Math.PI * 2);
+      const r = .68 + Math.pow(rand(1), 1.7) * 2.12;
+      x = Math.cos(a) * r; z = Math.sin(a) * r;
+      y = (rand(1) + rand(1) - 1) * .028 * (r - .55);
+      const streak = .70 + .52 * Math.sin(a * 3 - 6.5 * Math.log(r) + r * 2.2);
+      const doppler = .62 + .85 * Math.max(0, -Math.cos(a));  /* lado que se aproxima */
+      bright = (1.05 * Math.exp(-(r - .68) * 1.05) + .13) * streak * doppler;
+      tCol = (r - .68) / 2.12;
+    } else if (kind < 89) {                /* anel de fótons */
+      const a = rand(Math.PI * 2), r = .60 + rand(-.016, .016);
+      x = Math.cos(a) * r; z = Math.sin(a) * r; y = rand(-.012, .012);
+      bright = 1.55 * (.7 + .6 * Math.max(0, -Math.cos(a))); tCol = 0;
+    } else if (kind < 95) {                /* jatos polares */
+      const t = (rand(1) + rand(1) - 1);
+      const spread = .035 * (1 + Math.abs(t) * 2.2);
+      x = rand(-spread, spread); y = t * 2.15; z = rand(-spread, spread);
+      bright = .34 * (1 - Math.abs(t)) + .05; tCol = 1;
+      pos[o3] = x; pos[o3 + 1] = y; pos[o3 + 2] = z;
+      col[o4] = .45; col[o4 + 1] = .72; col[o4 + 2] = 1; col[o4 + 3] = bright;
+      continue;
+    } else {                               /* halo gravitacional tênue */
+      const u = rand(Math.PI * 2), v = Math.acos(rand(-1, 1)), sv = Math.sin(v);
+      const r = .78 + Math.pow(rand(1), 1.6) * .85;
+      x = sv * Math.cos(u) * r; y = Math.cos(v) * r * .8; z = sv * Math.sin(u) * r;
+      bright = .07; tCol = .45;
+    }
+    pos[o3] = x; pos[o3 + 1] = y; pos[o3 + 2] = z;
+    gradInto(col, o4, HOLE_STOPS, tCol);
+    col[o4 + 3] = bright * rand(.82, 1.12);
+  }
+  return { pos, col };
+}
+
+/* ---------- shaders: ponto fino com núcleo + halo, brilho aditivo ---------- */
+const VS = `
+attribute vec3 aFrom; attribute vec3 aTo;
+attribute vec4 aColFrom; attribute vec4 aColTo;
+attribute float aSize; attribute float aGroup; attribute float aSeed;
+uniform float uMix,uTime,uRot,uTilt,uScale,uSplit,uGrow,uAspect,uHue,uPx,uCenterY;
+varying vec4 vCol;
+vec3 hueShift(vec3 c,float a){
+  float s=sin(a),co=cos(a);
+  return c*co+cross(vec3(.577),c)*s+vec3(.577)*dot(vec3(.577),c)*(1.-co);
+}
+void main(){
+  float e=smoothstep(aSeed*.30,aSeed*.30+.70,uMix);
+  vec3 p=mix(aFrom,aTo,e);
+  vec4 col=mix(aColFrom,aColTo,e);
+  float swirl=sin(e*3.14159)*.55;
+  float cs=cos(swirl),sn=sin(swirl);
+  p.xz=mat2(cs,-sn,sn,cs)*p.xz;
+  p*=uGrow*(1.+.015*sin(uTime*1.6+aSeed*39.));
+  float g=aGroup-1.;
+  p.x+=g*1.25*uSplit;
+  p.y+=(.34-abs(g)*.48)*uSplit;
+  float cr=cos(uRot),sr=sin(uRot),ct=cos(uTilt),st=sin(uTilt);
+  vec3 q=vec3(p.x*cr-p.z*sr,p.y,p.x*sr+p.z*cr);
+  q=vec3(q.x,q.y*ct-q.z*st,q.y*st+q.z*ct);
+  float persp=4.6/(4.6+q.z);
+  vec2 clip=vec2(q.x*uScale*persp/uAspect,q.y*uScale*persp+uCenterY);
+  gl_Position=vec4(clip,clamp(q.z/5.,-.9,.9),1.);
+  float depth=clamp((1.6-q.z)/3.2,0.,1.);
+  float light=.38+1.0*pow(depth,1.5);
+  float tw=.88+.24*sin(uTime*2.2+aSeed*90.);
+  vCol=vec4(hueShift(col.rgb,uHue),col.a*light*tw);
+  gl_PointSize=max(1.,aSize*uPx*persp*(.62+.62*depth));
+}`;
+const FS = `
+precision mediump float;
+varying vec4 vCol;
+void main(){
+  vec2 d=gl_PointCoord-.5;
+  float r2=dot(d,d);
+  if(r2>.25)discard;
+  float a=(exp(-r2*16.)+exp(-r2*5.)*.30)*vCol.a*.62;
+  gl_FragColor=vec4(vCol.rgb*a,a);
+}`;
+function makeShader(type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src); gl.compileShader(s);
+  return s;
+}
+const prog = gl.createProgram();
+gl.attachShader(prog, makeShader(gl.VERTEX_SHADER, VS));
+gl.attachShader(prog, makeShader(gl.FRAGMENT_SHADER, FS));
+gl.linkProgram(prog);
+gl.useProgram(prog);
+gl.enable(gl.BLEND);
+gl.blendFunc(gl.ONE, gl.ONE);            /* aditivo: sobreposição = luz */
+gl.disable(gl.DEPTH_TEST);
+gl.clearColor(.008, .016, .05, 1);
+
+const LOC = {};
+['aFrom','aTo','aColFrom','aColTo','aSize','aGroup','aSeed'].forEach(n => {
+  LOC[n] = gl.getAttribLocation(prog, n);
+  gl.enableVertexAttribArray(LOC[n]);
+});
+const U = {};
+['uMix','uTime','uRot','uTilt','uScale','uSplit','uGrow','uAspect','uHue','uPx','uCenterY']
+  .forEach(n => { U[n] = gl.getUniformLocation(prog, n); });
+
+function staticBuffer(data) {
+  const b = gl.createBuffer();
+  gl.bindBuffer(gl.ARRAY_BUFFER, b);
+  gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
+  return b;
+}
+function bindAttrib(name, buf, size) {
+  gl.bindBuffer(gl.ARRAY_BUFFER, buf);
+  gl.vertexAttribPointer(LOC[name], size, gl.FLOAT, false, 0, 0);
+}
+
+/* gera as 5 formas uma vez, sobe pra GPU e solta os arrays da CPU */
+const shapeBuilders = [brainShape, galaxyShape, genomeShape, oracleShape, singularityShape];
+const shapeBufs = shapeBuilders.map(build => {
+  const s = build();
+  return { pos: staticBuffer(s.pos), col: staticBuffer(s.col) };
+});
+const sizes = new Float32Array(N), groups = new Float32Array(N), seeds = new Float32Array(N);
+for (let i = 0; i < N; i++) {
+  sizes[i] = (1.05 + Math.pow(rand(1), 2) * 1.45) * (i % 71 === 0 ? 1.9 : 1);
+  groups[i] = i % 3;
+  seeds[i] = rand(1);
+}
+bindAttrib('aSize', staticBuffer(sizes), 1);
+bindAttrib('aGroup', staticBuffer(groups), 1);
+bindAttrib('aSeed', staticBuffer(seeds), 1);
+
+/* ---------- estado e enquadramento ---------- */
+const LABELS   = ['Cérebro', 'Galáxia', 'DNA', 'Esfera', 'Buraco negro'];
+const BASE_ROT = [.32, .15, .35, .20, .05];
+const BASE_TILT= [.30, .95, .10, .28, .98];
+const EXT_X    = [1.55, 2.55, .88, 1.66, 2.88];
+const EXT_Y    = [1.22, 2.05, 2.25, 1.66, 2.38];
+const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+let mode = 0, mix = 1;
+let curRot = BASE_ROT[0], curTilt = BASE_TILT[0], curScale = 0;
+let autoRot = 0, userRot = 0, userTilt = 0, zoom = 1;
+let splitAmt = 0, splitTarget = 0;
+let grow = .12;
+let hue = 0, hueTarget = 0;
+let W = 0, H = 0, aspect = 1, fitY = .85, centerY = 0, pxScale = 1;
+
+function resize() {
+  const dpr = Math.min(devicePixelRatio || 1, 1.75);   /* teto p/ celular */
+  W = innerWidth; H = innerHeight; aspect = W / H;
+  canvas.width = Math.round(W * dpr);
+  canvas.height = Math.round(H * dpr);
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  fitY = clamp((H - 116) / H, .70, .88);              /* espaço entre as barras */
+  centerY = -12 / H;                                   /* centro da área livre */
+  pxScale = dpr * clamp(H / 900, .62, 1.25);
+}
+addEventListener('resize', resize);
+resize();
+
+function targetScale() {
+  return Math.min(.98 * aspect / EXT_X[mode], fitY / EXT_Y[mode]) * zoom;
+}
+curScale = targetScale();
+
+/* ---------- troca de forma: só rebind, sem upload ---------- */
+const tabsEl = document.getElementById('tabs');
+const tabBtns = LABELS.map((label, i) => {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.textContent = label;
+  b.setAttribute('aria-pressed', i === 0 ? 'true' : 'false');
+  if (i === 0) b.className = 'active';
+  b.addEventListener('click', () => { setMode(i); lastSwitch = performance.now(); });
+  tabsEl.appendChild(b);
+  return b;
+});
+function bindShape(fromIdx, toIdx) {
+  bindAttrib('aFrom', shapeBufs[fromIdx].pos, 3);
+  bindAttrib('aColFrom', shapeBufs[fromIdx].col, 4);
+  bindAttrib('aTo', shapeBufs[toIdx].pos, 3);
+  bindAttrib('aColTo', shapeBufs[toIdx].col, 4);
+}
+bindShape(0, 0);
+function setMode(i) {
+  if (i === mode && mix >= 1) return;
+  bindShape(mode, i);
+  mode = i;
+  mix = 0;
+  for (let j = 0; j < tabBtns.length; j++) {
+    tabBtns[j].classList.toggle('active', j === i);
+    tabBtns[j].setAttribute('aria-pressed', j === i ? 'true' : 'false');
+  }
+}
+let lastSwitch = performance.now();
+setInterval(() => {
+  if (reduced || document.hidden || dragging) return;
+  if (performance.now() - lastSwitch > 9000) {
+    setMode((mode + 1) % LABELS.length);
+    lastSwitch = performance.now();
+  }
+}, 1000);
+
+/* ---------- botões ---------- */
+document.getElementById('grow').addEventListener('click', () => { grow = .10; });
+const splitBtn = document.getElementById('split');
+splitBtn.addEventListener('click', () => {
+  splitTarget = splitTarget ? 0 : 1;
+  splitBtn.classList.toggle('active', !!splitTarget);
+  splitBtn.setAttribute('aria-pressed', splitTarget ? 'true' : 'false');
+});
+document.getElementById('colors').addEventListener('click', () => {
+  hueTarget += 1.05;
+});
+
+/* ---------- girar com dedo/mouse, pinça e roda p/ zoom ---------- */
+hint.textContent = matchMedia('(pointer: coarse)').matches
+  ? 'Arraste para girar · pinçe para zoom'
+  : 'Arraste para girar · role para zoom';
+setTimeout(() => hint.classList.add('hide'), 5200);
+
+const pointers = new Map();
+let dragging = false, lastX = 0, lastY = 0, velX = 0, pinchDist = 0;
+canvas.addEventListener('pointerdown', e => {
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  dragging = true; velX = 0;
+  lastX = e.clientX; lastY = e.clientY;
+  if (pointers.size === 2) {
+    const p = [...pointers.values()];
+    pinchDist = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+  }
+  hint.classList.add('hide');
+});
+canvas.addEventListener('pointermove', e => {
+  if (!pointers.has(e.pointerId)) return;
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 2) {
+    const p = [...pointers.values()];
+    const d = Math.hypot(p[0].x - p[1].x, p[0].y - p[1].y);
+    if (pinchDist > 0) zoom = clamp(zoom * d / pinchDist, .55, 2.2);
+    pinchDist = d;
+    return;
+  }
+  const dx = e.clientX - lastX, dy = e.clientY - lastY;
+  lastX = e.clientX; lastY = e.clientY;
+  userRot += dx * .0052;
+  userTilt = clamp(userTilt + dy * .0038, -.85, .85);
+  velX = dx * .0052;
+});
+function endPointer(e) {
+  pointers.delete(e.pointerId);
+  if (pointers.size === 0) dragging = false;
+  pinchDist = 0;
+  const rest = [...pointers.values()][0];
+  if (rest) { lastX = rest.x; lastY = rest.y; }
+}
+canvas.addEventListener('pointerup', endPointer);
+canvas.addEventListener('pointercancel', endPointer);
+canvas.addEventListener('wheel', e => {
+  e.preventDefault();
+  zoom = clamp(zoom * Math.exp(-e.deltaY * .0012), .55, 2.2);
+}, { passive: false });
+canvas.addEventListener('dblclick', () => { userRot = 0; userTilt = 0; zoom = 1; });
+
+/* ---------- loop: matemática escalar, zero alocação ---------- */
+let prevT = 0;
+function frame(tms) {
+  requestAnimationFrame(frame);
+  const dt = prevT ? Math.min((tms - prevT) / 1000, .05) : .016;
+  prevT = tms;
+  const t = tms / 1000;
+
+  if (mix < 1) mix = Math.min(1, mix + dt / 1.7);
+  grow += (1 - grow) * Math.min(1, dt * 2.4);
+  splitAmt += (splitTarget - splitAmt) * Math.min(1, dt * 5);
+  hue += (hueTarget - hue) * Math.min(1, dt * 4);
+  if (!dragging && Math.abs(velX) > .00001) {          /* inércia do arrastar */
+    userRot += velX;
+    velX *= Math.exp(-dt * 3.2);
+  }
+  if (!reduced && !dragging) autoRot += dt * .055;
+  const ease = Math.min(1, dt * 3.2);                  /* enquadramento suave */
+  curRot += (BASE_ROT[mode] - curRot) * ease;
+  curTilt += (BASE_TILT[mode] - curTilt) * ease;
+  curScale += (targetScale() - curScale) * ease;
+
+  gl.clear(gl.COLOR_BUFFER_BIT);
+  gl.uniform1f(U.uMix, mix);
+  gl.uniform1f(U.uTime, t);
+  gl.uniform1f(U.uRot, curRot + autoRot + userRot);
+  gl.uniform1f(U.uTilt, clamp(curTilt + userTilt, -.25, 1.5));
+  gl.uniform1f(U.uScale, curScale * (1 - .30 * splitAmt));
+  gl.uniform1f(U.uSplit, splitAmt);
+  gl.uniform1f(U.uGrow, grow);
+  gl.uniform1f(U.uAspect, aspect);
+  gl.uniform1f(U.uHue, hue);
+  gl.uniform1f(U.uPx, pxScale);
+  gl.uniform1f(U.uCenterY, centerY);
+  gl.drawArrays(gl.POINTS, 0, N);
+}
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
